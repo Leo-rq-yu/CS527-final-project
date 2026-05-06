@@ -1,0 +1,45 @@
+# Secrets
+.env
+
+# Python
+__pycache__/
+*.pyc
+*.pyo
+.pytest_cache/
+.venv/
+.mypy_cache/
+
+# Editor / agent state
+.claude/
+.idea/
+.vscode/
+
+# OS
+.DS_Store
+Thumbs.db
+
+# Local artefacts (logs, traces, large analysis outputs)
+*.log
+traces/
+traces_gpt5/
+results.json
+results_gpt5.json
+labels.json
+labels_gpt5_auto.json
+labels_human.json
+labels_analysis.json
+drift_failure_corr.json
+examples_for_paper.json
+k_sweep.json
+thresholds.json
+
+# LaTeX build products
+*.aux
+*.bbl
+*.blg
+*.fdb_latexmk
+*.fls
+*.log
+*.out
+*.synctex.gz
+*.toc

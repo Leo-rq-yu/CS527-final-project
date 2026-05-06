@@ -1,0 +1,114 @@
+\documentclass[sigconf,authorversion,nonacm]{acmart}
+
+%%% ADDED PACKAGES %%%
+\usepackage{url}
+\usepackage[belowskip=0pt,aboveskip=5pt]{subcaption}
+\usepackage{listings}
+\usepackage{enumitem}
+\usepackage{booktabs}
+\usepackage{svg}
+\usepackage{xspace}
+\usepackage{makecell}
+\usepackage{amsmath}
+\usepackage{pifont}
+\usepackage{balance}
+\usepackage{soul}
+\usepackage{microtype}
+\usepackage[ruled,vlined,linesnumbered]{algorithm2e}
+\usepackage[noend]{algpseudocode}
+\usepackage{amsthm}
+\usepackage{comment}
+\usepackage{xr}
+\usepackage{color}
+\usepackage{setspace}
+\usepackage{listings}
+\usepackage{lipsum}
+\usepackage{adjustbox}
+\usepackage{array,multirow,graphicx}
+\usepackage{float}
+\usepackage{graphicx}
+
+\lstdefinestyle{code}{
+  backgroundcolor=\color{gray!4},
+  commentstyle=\color{codegray},
+  keywordstyle=\color{codepurple},
+  numberstyle=\tiny\color{codegray},
+  stringstyle=\color{codegray},
+  basicstyle=\ttfamily\footnotesize,
+  breakatwhitespace=false,         
+  breaklines=true,                 
+  captionpos=b,                    
+  keepspaces=true,                 
+  numbers=left,                    
+  numbersep=5pt,                  
+  showspaces=false,                
+  showstringspaces=false,
+  showtabs=false,                  
+  tabsize=2,
+  % escapeinside=||
+}
+\lstset{style=code}
+
+\lstset{escapeinside={<@}{@>}}
+%%% ADDED Commands %%%
+\definecolor{comment}{rgb}{0,0.6,0}
+\definecolor{dgray}{gray}{0.25}
+\definecolor{strings}{RGB}{0,0,128}
+\definecolor{backcolour}{rgb}{0.95,0.95,0.92}
+\definecolor{keywords}{RGB}{127,0,85}
+\definecolor{darkred}{RGB}{139,0,0}
+\definecolor{darkyellow}{RGB}{204,204,0}
+\definecolor{darkblue}{rgb}{0.0, 0.0, 0.55}
+\definecolor{vividviolet}{rgb}{0.62, 0.0, 1.0}
+\definecolor{fuchsia}{rgb}{1.0, 0.0, 1.0}
+\definecolor{shockingpink}{rgb}{0.99, 0.06, 0.75}
+\definecolor{darkBlue}{RGB}{0, 0, 205}
+\lstset{breaklines=true}
+\captionsetup[lstlisting]{font={tiny}}
+\definecolor{problemblue}{RGB}{100,134,158}
+\definecolor{idiomsgreen}{RGB}{0,162,0}
+\definecolor{exercisebgblue}{rgb}{0,  .69,  .941}
+\definecolor{deepgreen}{rgb}{0.0, 0.5, 0.0}
+\definecolor{codegreen}{rgb}{0,0.6,0}
+\definecolor{codegray}{rgb}{0.5,0.5,0.5}
+\definecolor{codepurple}{rgb}{0.58,0,0.82}
+\definecolor{backcolour}{rgb}{0.95,0.95,0.92}
+\definecolor{redColor}{RGB}{255,0,0}
+\definecolor{Gray}{gray}{0.1}
+\definecolor{CadetBlue}{RGB}{243.0,42.1,134.0}
+
+%%% Packages for Algorithms %%%
+\usepackage[linesnumbered,ruled,vlined]{algorithm2e}
+\SetKwInput{KwInput}{Input}                % Set the Input
+\SetKwInput{KwInputs}{Inputs}                % Set the Input
+\SetKwInput{KwOutput}{Output}              % set the Output
+
+\begin{document}
+
+\title{CS 527 Research Project Report: Group-32}
+
+\author{Ruiqing Yu, Ze Yang}
+\affiliation{
+    \institution{University of Illinois at Urbana-Champaign}
+}
+\email{ruiqing6@illinois.edu, zey2@illinois.edu}
+
+\begin{abstract}
+LLM-based agents are increasingly deployed for software engineering tasks, yet their non-deterministic execution introduces a class of regressions that traditional pass/fail testing cannot detect: an agent that returns the right answer through a wasteful, brittle, or qualitatively different trajectory. We present \textsc{AgentDrift}, a trajectory-aware regression testing framework that compares live agent executions against historical \emph{golden traces} using a dual-component drift score over canonicalized actions and DP-aligned thought embeddings. We evaluate \textsc{AgentDrift} on 50 GAIA tasks across two model-family generations (gpt-4o and gpt-5) under five configurations and 1{,}175 paired comparisons. Against 50 hand-labeled pairs, drift achieves an AUC of 0.72--0.81 across three prompt-perturbation configurations (RQ1) and an AUC of 0.125 on a model-upgrade configuration, anti-correlated with human regression judgments and indicating that the framework does not over-fire on benign upgrades (RQ2). A cross-grid analysis shows that drift's failure-prediction signal on the \texttt{swap\_tool\_descriptions} perturbation strengthens with model capability (AUC $0.557 \to 0.712$), suggesting trajectory-aware testing scales positively with agent competence. Drift narrowly leads ROUGE-L on hand labels (AUC 0.636 vs 0.604) and avoids BLEU's anti-correlation, and it identifies regressions that final-answer evaluators miss entirely, including a ``reasoning bloat'' case where both runs return the correct answer but the variant burns four extra search calls.
+\end{abstract}
+
+\maketitle
+
+% \input{sections/TeamInfo}
+\input{sections/introduction}
+\input{sections/approach}
+\input{sections/evaluation}
+\input{sections/threats}
+\input{sections/related-work}
+\input{sections/conclusion}
+
+\clearpage
+\bibliographystyle{ACM-Reference-Format}
+\bibliography{references}
+
+\end{document}

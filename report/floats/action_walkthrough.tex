@@ -1,0 +1,54 @@
+% Figure: Step-by-step canonicalization and Levenshtein computation on the R-WASTE pair.
+% \input from approach.tex via \input{floats/action_walkthrough}.
+
+\begin{figure*}[t]
+\centering
+\small
+\setlength{\tabcolsep}{6pt}
+\renewcommand{\arraystretch}{1.15}
+\begin{tabular}{@{}c p{0.36\linewidth} l p{0.36\linewidth} l@{}}
+\toprule
+Step & Golden tool call & Canonical token & Variant tool call & Canonical token \\
+\midrule
+1 & \ttfamily\footnotesize web\_search("Annie Levin June 27 2022")  & \texttt{search}       & \ttfamily\footnotesize web\_search("Annie Levin")              & \texttt{search}       \\
+2 & \ttfamily\footnotesize visit\_webpage("merriam-webster.com/wod") & \texttt{web}          & \ttfamily\footnotesize web\_search("Exasperate")               & \texttt{search}       \\
+3 & \ttfamily\footnotesize final\_answer("Annie Levin")              & \texttt{final\_answer}& \ttfamily\footnotesize web\_search("Word of the Day June 27")  & \texttt{search}       \\
+4 & ---                                                              & ---                   & \ttfamily\footnotesize web\_search("Merriam-Webster WOD 2022") & \texttt{search}       \\
+5 & ---                                                              & ---                   & \ttfamily\footnotesize web\_search("Annie Levin writer")       & \texttt{search}       \\
+6 & ---                                                              & ---                   & \ttfamily\footnotesize visit\_webpage("merriam-webster.com/wod")& \texttt{web}          \\
+7 & ---                                                              & ---                   & \ttfamily\footnotesize final\_answer("Annie Levin")             & \texttt{final\_answer}\\
+\bottomrule
+\end{tabular}
+
+\vspace{1.2ex}
+
+\begin{minipage}{0.95\linewidth}
+\centering
+\small
+\textbf{Canonical sequences after the projection in Section~\ref{sec:approach-action}:}
+\[
+a_g = \langle \texttt{search},\ \texttt{web},\ \texttt{final\_answer} \rangle, \quad |a_g| = 3
+\]
+\[
+a_v = \langle \texttt{search},\ \texttt{search},\ \texttt{search},\ \texttt{search},\ \texttt{search},\ \texttt{web},\ \texttt{final\_answer} \rangle, \quad |a_v| = 7
+\]
+
+\textbf{Levenshtein alignment} (insertions marked $\uparrow$):
+\[
+\begin{array}{c|ccccccc}
+ & \texttt{search} & \texttt{search}^\uparrow & \texttt{search}^\uparrow & \texttt{search}^\uparrow & \texttt{search}^\uparrow & \texttt{web} & \texttt{final\_answer} \\
+\hline
+\text{matched in } a_g & \texttt{search} & - & - & - & - & \texttt{web} & \texttt{final\_answer}
+\end{array}
+\]
+
+\textbf{Distance computation:}
+\[
+\textsc{Lev}(a_g, a_v) = 4 \text{ insertions}, \quad
+D_{\mathit{action}} = \frac{4}{\max(3, 7)} = \frac{4}{7} \approx 0.571
+\]
+\end{minipage}
+
+\caption{Worked computation of $D_{\mathit{action}}$ on the \texttt{R-WASTE} pair from Figure~\ref{fig:examples}. Concrete tool calls in the top tabular are projected onto the canonical vocabulary $\Sigma$ from Section~\ref{sec:approach-action}; the resulting token sequences then enter the normalized Levenshtein computation in Algorithm~\ref{alg:drift}. The four insertions correspond to the four wasted \texttt{web\_search} calls in the variant trace, none of which appear in the golden trace. The thought-distance component $D_{\mathit{thought}}$ on this same pair (computed by DP-aligned cosine over thought embeddings, not shown here) is $0.43$, giving a combined drift of $\Delta = 0.5 \cdot 0.571 + 0.5 \cdot 0.43 = 0.501$, which matches the value reported for \texttt{R-WASTE} in Figure~\ref{fig:examples}.}
+\label{fig:walkthrough}
+\end{figure*}

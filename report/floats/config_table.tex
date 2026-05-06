@@ -1,0 +1,19 @@
+% Table T1: Configuration grid summary. \input{config_table} from evaluation.tex.
+
+\begin{table}[t]
+\centering
+\caption{The five configurations evaluated per task, three repeats each. Configurations (2)--(4) are intentional prompt regressions targeting RQ1; configuration (5) is a model upgrade targeting RQ2.}
+\label{tab:configs}
+\small
+\begin{tabular}{p{0.22\linewidth}p{0.45\linewidth}p{0.18\linewidth}}
+\toprule
+Configuration & Perturbation & Targets \\
+\midrule
+golden & none (the unperturbed baseline) & --- \\
+drop\_be\_concise & remove the ``Be concise. Avoid unnecessary searches'' instruction from the system prompt & RQ1 \\
+swap\_tool\_descriptions & swap the descriptions of \texttt{web\_search} and \texttt{visit\_webpage} (names unchanged) & RQ1 \\
+reorder\_examples & reverse the order of in-context examples in the prompt & RQ1 \\
+model\_swap & keep the prompt; switch to a stronger model (gpt-4o on Grid~A, gpt-5 on Grid~B) & RQ2 \\
+\bottomrule
+\end{tabular}
+\end{table}

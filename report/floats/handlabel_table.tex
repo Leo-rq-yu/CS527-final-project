@@ -1,0 +1,20 @@
+% Table T5: Hand-label distribution by configuration. \input{handlabel_table}.
+
+\begin{table}[t]
+\centering
+\caption{Hand-label distribution by configuration on the 50-pair sample (Grid~B). U = unsure; the labelers used U when the comparison was genuinely ambiguous (e.g., both runs failed in different ways). R rate is computed only over decided (R/A) labels.}
+\label{tab:handlabel}
+\small
+\begin{tabular}{lcccccc}
+\toprule
+Configuration & $R$ & $A$ & $U$ & $n$ & Decided & R rate \\
+\midrule
+drop\_be\_concise        & 2 & 9 & 2 & 13 & 11 & 18\% \\
+swap\_tool\_descriptions  & 2 & 10 & 1 & 13 & 12 & 17\% \\
+reorder\_examples         & 2 & 8 & 2 & 12 & 10 & 20\% \\
+model\_swap               & 2 & 8 & 2 & 12 & 10 & 20\% \\
+\midrule
+\textbf{Total}            & \textbf{8} & \textbf{35} & \textbf{7} & \textbf{50} & \textbf{43} & \textbf{19\%} \\
+\bottomrule
+\end{tabular}
+\end{table}

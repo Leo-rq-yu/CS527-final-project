@@ -1,0 +1,47 @@
+% Algorithm pseudocode. \input{algorithms} from approach.tex.
+% Requires algorithm2e package (already in proposal_main.tex preamble).
+
+\begin{algorithm}[t]
+\SetAlgoLined
+\DontPrintSemicolon
+\KwInput{Golden trace $T_g$, variant trace $T_v$ (each a list of \texttt{(thought, action, observation)} steps); weight $\alpha \in [0,1]$; embedder $E$.}
+\KwOutput{Drift score $\Delta \in [0,1]$ and components $(D_{\mathit{action}}, D_{\mathit{thought}})$.}
+
+\BlankLine
+\tcp{1. Action consistency via normalized Levenshtein over canonical action tokens}
+$a_g \gets \textsc{Canonicalize}(T_g.\mathit{actions})$ \tcp*{tokens: \texttt{search, web, code, view, edit, bash, final\_answer, other}}
+$a_v \gets \textsc{Canonicalize}(T_v.\mathit{actions})$\;
+$D_{\mathit{action}} \gets \dfrac{\textsc{Levenshtein}(a_g, a_v)}{\max(|a_g|, |a_v|)}$\;
+
+\BlankLine
+\tcp{2. Thought distance via DP-aligned cosine over embeddings}
+$\mathbf{u} \gets [E(s.\mathit{thought}) \text{ for } s \in T_g]$\;
+$\mathbf{v} \gets [E(s.\mathit{thought}) \text{ for } s \in T_v]$\;
+\tcp{Cost matrix $C[i,j] = 1 - \cos(\mathbf{u}_i, \mathbf{v}_j)$, with insertion/deletion penalty $p = 1$}
+$M \gets$ \textsc{DPAlign}$(\mathbf{u}, \mathbf{v}, p{=}1)$ \tcp*{Needleman--Wunsch on cosine cost}
+$D_{\mathit{thought}} \gets \dfrac{M[|T_g|, |T_v|]}{\max(|T_g|, |T_v|)}$\;
+
+\BlankLine
+\tcp{3. Combined drift score}
+$\Delta \gets \alpha \cdot D_{\mathit{action}} + (1-\alpha) \cdot D_{\mathit{thought}}$\;
+\Return $(\Delta, D_{\mathit{action}}, D_{\mathit{thought}})$\;
+\caption{\textsc{ComputeDriftScore}: trajectory drift between a golden and variant run.}
+\label{alg:drift}
+\end{algorithm}
+
+\begin{algorithm}[t]
+\SetAlgoLined
+\DontPrintSemicolon
+\KwInput{Self-drift values $S = \{\Delta_{g,r_i,r_j}\}$ from golden-vs-golden pairs of the same task; floor $\tau_{\min}$; multiplier $k$.}
+\KwOutput{Adaptive threshold $\tau_{\mathrm{adapt}}$.}
+
+\BlankLine
+\tcp{Self-drift captures non-deterministic noise (sampling, search-engine variance) of the unperturbed configuration.}
+$\mu \gets \mathrm{mean}(S)$\;
+$\sigma \gets \mathrm{stdev}(S)$\;
+$\tau_{\mathrm{adapt}} \gets \max(\tau_{\min}, \mu + k \cdot \sigma)$\;
+
+\Return $\tau_{\mathrm{adapt}}$\;
+\caption{\textsc{AdaptiveThreshold}: per-task threshold that adapts to the noise band of the golden trajectory.}
+\label{alg:thresh}
+\end{algorithm}

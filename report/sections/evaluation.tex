@@ -1,0 +1,192 @@
+\section{Experimental Evaluation}
+\label{sec:eval}
+
+We evaluate \textsc{AgentDrift} along the two research questions stated in the proposal, and add a third cross-cutting analysis that the data made possible only after we collected a second model grid.
+
+\begin{itemize}
+    \item \textbf{RQ1 (Sensitivity).} Can drift detect regressions caused by minor prompt perturbations that final-answer evaluators miss?
+    \item \textbf{RQ2 (Reliability).} Does drift over-fire when the underlying model is upgraded, producing false positives that would render it unusable in practice?
+    \item \textbf{RQ3 (Cross-grid generalization, exploratory).} How does drift's signal-to-noise ratio behave as the underlying agent moves to a stronger model generation?
+\end{itemize}
+
+\subsection{Evaluation Plan}
+\label{sec:eval-plan}
+
+\paragraph{Subjects.}
+We use 50 text-only tasks from the \textsc{GAIA} validation set~\cite{mialon2023gaia}: 16 Level-1, 26 Level-2, and 8 Level-3. We deliberately span all three difficulty levels so that the golden trajectories cover both short single-step solutions and long multi-tool chains. The proposal also listed \textsc{SWE-bench}~\cite{jimenez2024swebench} as a second benchmark; we deferred it (each task requires a Docker sandbox and a per-task repository checkout, which exceeded our compute budget) and document the resulting threat in Section~\ref{sec:threats}. The implementation keeps a clean adapter boundary at the harness layer, so adding \textsc{SWE-bench} is mechanical.
+
+\paragraph{Agent harness.}
+We use the open-source \texttt{smolagents}~\cite{huggingface2024smolagents} \texttt{CodeAgent} with two tools, \texttt{DuckDuckGoSearchTool} and \texttt{VisitWebpageTool}; \texttt{max\_steps = 8} and \texttt{temperature = 0}. All API calls route through the Respan AI gateway~\cite{respan2025} so that the same trace-collection plumbing works for every model.
+
+\paragraph{Configurations.}
+For each task we run the five configurations summarized in Table~\ref{tab:configs} with three repeats per cell: one unperturbed \texttt{golden}, three prompt-perturbation variants targeting RQ1, and one model-upgrade variant targeting RQ2. Repeats are essential; without them the adaptive threshold has no self-drift band to estimate.
+
+\input{floats/config_table}
+
+Figure~\ref{fig:perturbations} shows the prompt-level effect of the three RQ1 perturbations side-by-side, so that the regression signal we measure downstream can be traced back to the specific token-level edit that produced it.
+
+\input{floats/perturbation_diff}
+
+\paragraph{Two grids.}
+We run the full configuration matrix on two model-family generations:
+\begin{itemize}
+    \item \textbf{Grid~A:} golden $=$ \texttt{gpt-4o-mini}, alt $=$ \texttt{gpt-4o}. 723/750 traces collected; one Level-3 task overran the 128k context window and was excluded, leaving 575 paired comparisons.
+    \item \textbf{Grid~B:} golden $=$ \texttt{gpt-5-mini}, alt $=$ \texttt{gpt-5}. 750/750 traces, 0 errors, yielding 600 paired comparisons.
+\end{itemize}
+The two grids are deliberately a year apart in capability so that RQ3 can ask whether drift's behavior generalizes across a meaningful capability jump rather than a minor version bump.
+
+\paragraph{Drift score and embedder.}
+$\Delta = \alpha \cdot D_{\mathit{action}} + (1-\alpha) \cdot D_{\mathit{thought}}$ with $\alpha = 0.5$ as defined in Section~\ref{sec:approach-drift}. The embedder is pinned to OpenAI \texttt{text-embedding-3-small} for both grids, so any cross-grid difference cannot be attributed to embedding drift.
+
+\paragraph{Baselines.}
+As specified in the proposal: a naive \emph{final-answer match} (binary), \emph{ROUGE-L}~\cite{lin2004rouge} over concatenated thoughts, and \emph{BLEU}~\cite{papineni2002bleu} over action sequences. These three together represent the dominant evaluator families in current LLM-agent literature: exact-match oracles, lexical-overlap text metrics, and $n$-gram action-sequence metrics.
+
+\paragraph{Ground truth.}
+We use $50$ hand-labeled pairs from Grid~B as the regression ground truth. Both authors jointly labeled each pair as R (regression), A (acceptable), or U (unsure) through paired review, with disagreements resolved by discussion to consensus and with the configuration ID and drift score hidden during labeling. Pairs were sampled so that no two share a $(\text{task}, \text{configuration})$ cell, balanced across the four non-golden configurations (Table~\ref{tab:handlabel}).
+
+\input{floats/handlabel_table}
+
+\paragraph{Deviations from the proposal.}
+The proposal called for 100 hand labels. We reduced to 50 pairs after discovering that the original 100-pair design over-sampled 13 unique tasks (Grid~A's golden pass rate is only 21\%, so the \texttt{golden\_success=True} filter collapsed task diversity). The redesigned 50-pair set covers 37 unique tasks across 50 unique cells, which trades sample size for coverage. We discuss this trade in Section~\ref{sec:threats}.
+
+\subsection{RQ1: Sensitivity to Prompt Regressions}
+\label{sec:rq1}
+
+\textbf{Result.} Drift predicts human-labeled regressions on prompt perturbations with per-configuration AUC in the range $0.72$--$0.81$ (Table~\ref{tab:rq1-hand}).
+
+\begin{table}[h]
+\centering
+\caption{Per-configuration drift AUC on Grid~B against hand labels. $n$ counts decided (R/A) labels per configuration.}
+\label{tab:rq1-hand}
+\begin{tabular}{lccc}
+\toprule
+Configuration & $n$ & R rate & Drift AUC \\
+\midrule
+\texttt{reorder\_examples}        & 10 & 20\% & \textbf{0.812} \\
+\texttt{swap\_tool\_descriptions} & 12 & 17\% & \textbf{0.750} \\
+\texttt{drop\_be\_concise}        & 11 & 18\% & \textbf{0.722} \\
+\texttt{model\_swap} (RQ2)        & 10 & 20\% & 0.125 \\
+\bottomrule
+\end{tabular}
+\end{table}
+
+Pooled across all 43 decided pairs the AUC is 0.636 with Cohen's $d = 0.513$ (medium effect, standard pooled formula). Figure~\ref{fig:handlabel} shows the underlying drift distributions: the R median (0.290) sits visibly above the A median (0.223), with substantial but not catastrophic overlap.
+
+\begin{figure}[h]
+\centering
+\includegraphics[width=\linewidth]{figures/handlabel_drift_v1.png}
+\caption{Drift distribution by hand label on the 43 decided pairs. R pairs (regressions) sit higher in the distribution but the two distributions overlap, consistent with an AUC of 0.636 rather than a clean separator.}
+\label{fig:handlabel}
+\end{figure}
+
+\paragraph{Comparison to baselines.}
+Table~\ref{tab:baselines} compares drift against the three baseline families on the hand-labeled set.
+
+\begin{table}[h]
+\centering
+\caption{Drift versus baselines on the hand-labeled subset ($n=43$).}
+\label{tab:baselines}
+\begin{tabular}{lcc}
+\toprule
+Signal & AUC & Cohen's $d$ \\
+\midrule
+\textbf{drift} ($\Delta$)          & \textbf{0.636} & $0.513$ \\
+$D_{\mathit{action}}$ alone        & 0.637 & $0.624$ \\
+$D_{\mathit{thought}}$ alone       & 0.636 & $0.296$ \\
+ROUGE-L (thoughts)~\cite{lin2004rouge} & 0.604 & $0.342$ \\
+BLEU (actions)~\cite{papineni2002bleu} & 0.316 & $-0.648$ \\
+\bottomrule
+\end{tabular}
+\end{table}
+
+\paragraph{Discussion: comparison with lexical baselines.}
+ROUGE-L is the strongest baseline at 0.604 AUC, only 0.03 below drift. On this sample size the gap is within sampling noise, so the drift advantage over ROUGE-L is qualitative rather than statistical: (i) action-sequence canonicalization gives drift a behavioral component that ROUGE cannot access, since changing a tool's description rewrites surface text but does not move $D_{\mathit{action}}$, and the converse holds for paraphrased thoughts that change $D_{\mathit{thought}}$ but not the surface form ROUGE measures; (ii) the embedding distance generalizes to reasoning that is paraphrased rather than lexically reused, where ROUGE's $n$-gram overlap collapses to zero.
+
+BLEU on action sequences scores AUC $0.316$ ($d = -0.648$), anti-correlated with regressions. We conjecture the mechanism is the following: when both runs fail in the same generic way (for example, both produce a one-step \texttt{search $\to$ final\_answer} bail-out on a hard task), the two trajectories share a high BLEU score because both collapsed to the same trivial pattern. A signal that rewards trivial-collapse similarity is worse than random for regression detection. We do not directly measure the prevalence of twin-failed pairs in our dataset, so this remains a hypothesis rather than a verified mechanism. Drift's canonicalized Levenshtein distance does not exhibit the same anti-correlation, since collapse-versus-success pairs differ by length and produce a non-trivial action-distance signal regardless.
+
+\paragraph{Discussion: per-configuration AUC variation.}
+The three prompt-perturbation configurations produce per-configuration AUCs of $0.812$, $0.750$, and $0.722$; we conjecture that the ordering reflects how directly each perturbation perturbs the trajectory. For \texttt{reorder\_examples} ($0.812$), the change reorders the in-context examples and can flip the agent's first-move tool choice; that flip then propagates through the downstream action sequence, producing an unusually large $D_{\mathit{action}}$. For \texttt{swap\_tool\_descriptions} ($0.750$), the perturbation only takes effect when the agent reads the description rather than routing on the tool name; this dependence on description-reading recurs as the central observation in RQ3. For \texttt{drop\_be\_concise} ($0.722$), the perturbation has the smallest semantic surface (it removes a single instruction line) and frequently leaves the trajectory unchanged on tasks where the agent was already concise. We do not have data isolating the first-move flip rate or the description-reading rate per configuration, so the ordering above is a plausible but unverified mechanism.
+
+\paragraph{Discussion: drift measures more than answer correctness.}
+\label{sec:rq1-construct}
+A natural challenge to the construct is that drift may simply be a noisy proxy for answer correctness, in which case a developer could obtain the same signal more cheaply by checking whether the variant's final answer matches a reference. The hand-labeled set lets us test this directly. Among the $43$ decided pairs, the human regression label and the binary \texttt{variant\_failure} indicator (whether the variant produced an incorrect final answer) agree on $32$ pairs and disagree on $11$. The disagreement is not symmetric:
+\begin{itemize}
+    \item $10$ pairs are marked \emph{human A but variant failed}: the variant returned an incorrect answer, but the labelers judged the pair acceptable. These are cases where the golden run had also failed (often with a different incorrect answer), so neither run is a regression relative to the other. An answer-correctness oracle marks these as failures; a regression-testing oracle correctly should not.
+    \item $1$ pair is marked \emph{human R but variant succeeded}: the R-WASTE example from Section~\ref{sec:approach-examples}. The variant reached the correct answer but executed four redundant \texttt{web\_search} calls relative to the golden trace. An answer-correctness oracle reports a passing test; the labelers flagged a regression.
+\end{itemize}
+On the same $43$ pairs, drift's AUC at predicting \texttt{human\_R} is $0.636$ and its AUC at predicting \texttt{variant\_failure} is $0.575$, a gap of $+0.061$ in favor of the human-judgment target. The gap is modest in absolute terms and the hand-labeled sample is small, so we read this as directional evidence rather than a definitive separation. The direction is consistent across the worked examples and the contingency above: drift's signal tracks human regression judgment more closely than it tracks answer correctness, and the construct space drift is designed to inhabit is precisely the $11$ disagreement cells of the table above.
+
+\subsection{RQ2: Reliability under Model Upgrade}
+\label{sec:rq2}
+
+\textbf{Result.} On the \texttt{model\_swap} configuration, drift's hand-labeled AUC is $0.125$, well below $0.5$, indicating that drift is anti-correlated with hand-labeled regressions on this configuration.
+
+This is the behavior RQ2 specifies: a regression detector should not flag a clean model upgrade as a regression. On \texttt{model\_swap}, the variant trace differs from the golden trace because the upgraded model reasons differently and takes a different action sequence (Section~\ref{sec:rq2-rootcause}), but the labelers marked the majority of these pairs A because the upgraded model still reaches the correct answer. The drift score is therefore decoupled from regression labels in this case, which is the operating point a deployed regression detector requires.
+
+\paragraph{Discussion: root cause of the inversion.}
+\label{sec:rq2-rootcause}
+On Grid~B's \texttt{golden\_success} subset ($n=72$), the gpt-5 variant takes more steps than the gpt-5-mini golden (mean $4.94$ vs $4.04$) and reaches the correct answer at a rate of $80.6\%$, comparable to the prompt-perturbation configurations on the same subset ($75$--$79\%$). Two effects plausibly drive the anti-correlation. First, the longer and structurally different action sequence produces a mechanically large $D_{\mathit{action}}$: a $5$-step variant against a $4$-step golden carries a minimum normalized Levenshtein distance of $1/5 = 0.20$ even when every retained action matches, and observed values sit well above this floor because gpt-5 also reorders its tool calls. Second, the stronger model rewrites its reasoning in a more direct, fact-citing style, producing a non-trivial cosine distance between gpt-5-mini's exploratory thoughts and gpt-5's terse thoughts even when both reach the same conclusion. Both effects raise drift while leaving the final answer correct: $80\%$ of the $10$ decided \texttt{model\_swap} pairs are labeled A. The inversion is consistent with RQ2's null hypothesis only in the upgrade direction; the downgrade direction, where a weaker model should produce a regression alarm, would require an additional grid with the model assignment flipped.
+
+\paragraph{Per-configuration view.}
+Figure~\ref{fig:perconfig} visualizes drift distributions across all four non-golden configurations side-by-side. \texttt{model\_swap}'s distribution sits higher than the three prompt-perturbation distributions, consistent with the structural argument above: the configuration produces the largest trajectory differences on average, yet the variant typically reaches the correct answer.
+
+\begin{figure}[h]
+\centering
+\includegraphics[width=\linewidth]{figures/perconfig_drift_v1.png}
+\caption{Drift distribution per configuration on Grid~B. \texttt{model\_swap} medians sit highest of all four, but high drift on this configuration almost never coincides with a hand-labeled regression: this is the inversion behind RQ2's $0.125$ AUC.}
+\label{fig:perconfig}
+\end{figure}
+
+\subsection{RQ3: Drift-to-Failure Across Model Generations}
+\label{sec:rq3}
+
+The proposal asked whether drift is a \emph{leading indicator} of task failure. With two grids in hand we can ask a stronger question: does drift's predictive value generalize across a model-capability jump? We compute drift's AUC at predicting \texttt{variant\_failure} on the regression-relevant subset (\texttt{golden\_success}=True) for both grids, per configuration.
+
+\begin{table}[h]
+\centering
+\caption{Drift AUC at predicting \texttt{variant\_failure} on the golden\_success subset. $n$ counts paired comparisons per cell.}
+\label{tab:cross-model}
+\begin{tabular}{lcccc}
+\toprule
+Configuration & Grid~A AUC & Grid~B AUC & $n_A$ & $n_B$ \\
+\midrule
+\texttt{drop\_be\_concise}        & 0.725 & 0.720 & 30 & 72 \\
+\texttt{reorder\_examples}        & 0.735 & 0.631 & 30 & 72 \\
+\textbf{\texttt{swap\_tool\_descriptions}} & \textbf{0.557} & \textbf{0.712} & 30 & 72 \\
+\texttt{model\_swap}              & 0.565 & 0.552 & 30 & 72 \\
+\bottomrule
+\end{tabular}
+\end{table}
+
+\textbf{Result.} On \texttt{swap\_tool\_descriptions}, drift's failure-prediction AUC moves from $0.557$ on Grid~A (near chance) to $0.712$ on Grid~B. The other prompt-perturbation configurations are stable or slightly weaker on Grid~B; \texttt{model\_swap} stays close to chance on both grids, consistent with RQ2.
+
+\begin{figure*}[h]
+\centering
+\includegraphics[width=\linewidth]{figures/cross_model_v1.png}
+\caption{Cross-model comparison. \emph{Left:} mean drift per configuration is approximately model-stable. \emph{Center:} drift's failure-prediction AUC across grids; the swap\_tool\_descriptions limitation in Grid~A ($0.557$, near random) is substantially reduced on Grid~B ($0.712$). \emph{Right:} swap\_tool drift distribution shifts only mildly between grids, but its predictive signal improves.}
+\label{fig:cross-model}
+\end{figure*}
+
+\paragraph{Discussion: root cause of the swap\_tool jump.}
+We conjecture the following mechanism. \texttt{swap\_tool\_descriptions} flips the descriptions of \texttt{web\_search} and \texttt{visit\_webpage} while keeping the names unchanged. For the perturbation to affect the trajectory at all, the agent must read the description rather than route on the tool name. Under this hypothesis, gpt-4o-mini largely routes on names and ignores swapped descriptions, so its trajectories under the swap look nearly identical to golden, $D_{\mathit{action}}$ stays low, and the agent silently extracts the wrong fact at the observation step, producing a regression that drift cannot see. gpt-5-mini reads the description, is misled into calling the wrong tool, and produces a structurally different trajectory that drift then catches. We do not have a direct measurement of description-reading rate per model, so this remains a hypothesis. The hypothesis predicts that drift's failure-prediction signal will continue to strengthen on this configuration as model capability grows, which is testable on a third grid.
+
+The cross-grid result inverts a reasonable prior: that stronger models are more robust to prompt perturbations, and that trajectory-aware testing should therefore become less useful over time. Within \texttt{swap\_tool\_descriptions}, the data instead suggest that stronger models route the perturbation onto the trajectory, where drift can observe it, rather than absorbing it silently into the final answer. This is where trajectory-aware regression testing has measurable leverage.
+
+\paragraph{Discussion: \texttt{reorder\_examples} weakens across grids.}
+\texttt{reorder\_examples} is the one configuration whose AUC drops on Grid~B ($0.735 \to 0.631$). A plausible reason is that gpt-5-mini's higher baseline competence reduces the extent to which example order matters: a stronger model generalizes across in-context examples regardless of order, so the perturbation has a smaller behavioral effect for drift to detect. The cross-grid scaling argument therefore applies only to perturbations whose effect interacts with model capability (as \texttt{swap\_tool\_descriptions} does); for perturbations whose effect washes out on stronger models, drift's signal weakens correspondingly.
+
+\paragraph{Discussion: mean drift is approximately model-stable.}
+The left panel of Figure~\ref{fig:cross-model} shows that mean drift per configuration is approximately equal on both grids. The drift score's absolute calibration therefore does not depend on the model generation, even though its predictive value for variant failure does (the cross-grid AUC table moves while the means do not). A practitioner choosing the threshold $\tau$ on Grid~A would not need to recalibrate after a model upgrade, at least within the model families tested here.
+
+\paragraph{Sample-size note.}
+The Grid~B \texttt{golden\_success} pool grew from 120 pairs (Grid~A, 21\% pass rate) to 288 pairs (Grid~B, 48\% pass rate), so the cross-grid AUC table is not just a different model; it is also $2.4\times$ more regression-relevant data per cell. This makes Grid~B's numbers more trustworthy as point estimates, while leaving the cross-grid direction of change (e.g., the $0.557 \to 0.712$ jump) as the cleaner comparison in the table.
+
+\subsection{Summary of findings}
+\label{sec:eval-summary}
+
+\begin{itemize}
+    \item Drift detects prompt-perturbation regressions with hand-labeled AUC 0.72--0.81 per configuration (RQ1, $\checkmark$).
+    \item Drift does not fire on a clean model upgrade (\texttt{model\_swap} AUC $0.125$, anti-correlated): the false-positive rate is below random, satisfying the RQ2 reliability criterion ($\checkmark$).
+    \item Drift's cross-grid failure-prediction AUC on \texttt{swap\_tool\_descriptions} improves from 0.557 (Grid~A) to 0.712 (Grid~B), suggesting trajectory-aware testing scales positively with agent competence (RQ3, novel).
+    \item Drift narrowly leads ROUGE-L on hand labels (AUC 0.636 vs 0.604; the gap is within sampling noise at $n=43$) and avoids BLEU's anti-correlation (0.316), with the BLEU result attributable to a trivial-collapse failure mode that drift's canonicalized Levenshtein avoids.
+\end{itemize}

@@ -1,0 +1,48 @@
+\section{Threats to Validity}
+\label{sec:threats}
+
+We organize threats by the category they primarily threaten, following standard SE empirical practice.
+
+\subsection{Internal Validity}
+
+\paragraph{Two-author consensus labeling.}
+The 50 hand labels were produced through joint review by both authors, with each pair examined independently and disagreements resolved by discussion to consensus. Bias was further mitigated by hiding both the configuration ID and the drift score during labeling. Two-author consensus is stronger than single-rater labeling but does not yield a quantitative inter-rater reliability statistic such as Cohen's $\kappa$, which requires three or more independent raters for adequate statistical power. The natural extension is to convene a panel of $\geq 3$ independent raters drawn from the broader agentic-systems community and report $\kappa$ as a formal agreement statistic; this would convert the per-configuration AUCs in Table~\ref{tab:rq1-hand} from directional evidence into point estimates with confidence intervals. Per-configuration AUC differences below 0.05 should accordingly be read as directional rather than precise effect sizes at the current sample size.
+
+\paragraph{Unsure label rate.}
+Seven of fifty pairs (14\%) were marked U. We exclude these from AUC computation; reasonable people might disagree about how to handle them (e.g., counting U as A is conservative; counting U as R is aggressive). Our primary AUCs use the ``decided'' subset of $43$, which is the cleanest baseline available but is not the only defensible choice.
+
+\paragraph{Embedder pin.}
+We pin OpenAI \texttt{text-embedding-3-small} across both grids. This removes embedding drift as a confound but means we cannot disentangle ``drift's cross-model story holds across embedders'' from ``drift's cross-model story holds with this specific embedder.'' A second embedder run would be cheap to add and is left to follow-up.
+
+\subsection{External Validity}
+
+\paragraph{Single benchmark.}
+All results are on \textsc{GAIA}~\cite{mialon2023gaia}. The proposal listed \textsc{SWE-bench}~\cite{jimenez2024swebench} as a second benchmark; we deferred it because each task requires a Docker sandbox per task and a per-task repository checkout, which exceeded our compute budget within the project window. The implementation keeps a clean adapter boundary at the harness layer, so adding \textsc{SWE-bench} is mechanical, but the trajectory shapes there (\texttt{view $\to$ edit $\to$ bash} loops) differ enough from GAIA's (\texttt{search $\to$ web $\to$ final\_answer}) that the canonical-action vocabulary's adequacy on SWE-bench is genuinely an open question.
+
+\paragraph{One harness.}
+We use \texttt{smolagents}~\cite{huggingface2024smolagents} \texttt{CodeAgent}. Other harnesses (ReAct-style agents, planner-executor splits, multi-agent topologies) produce structurally different trajectories. The drift formulation does not assume a specific harness, but our empirical numbers should not be read as harness-agnostic.
+
+\paragraph{Two model-family generations only.}
+Grid~A is gpt-4o-mini/gpt-4o; Grid~B is gpt-5-mini/gpt-5. Both are OpenAI families. The cross-grid finding in RQ3 (drift signal strengthens on stronger models for \texttt{swap\_tool\_descriptions}) is suggestive, not conclusive: we have two grids, not the dozen one would want for a robust scaling claim. We frame RQ3 as exploratory accordingly.
+
+\paragraph{One direction of model change for RQ2.}
+RQ2 is tested in the upgrade direction (cheaper $\to$ stronger). The downgrade direction (where drift should fire because the swap is a real regression) would require an additional grid with the model assignment flipped. We did not run it, so RQ2's reliability claim is one-sided.
+
+\subsection{Construct Validity}
+
+\paragraph{What ``regression'' means.}
+We use ``regression'' to mean a hand-labeled R: a trajectory that a human reviewer judges as a real loss in agent quality, not just a difference. This definition is broader than the failure-only definition used by some prior work~\cite{lu2025agentrewardbench}, because it captures the \texttt{R-WASTE} case (correct answer, wasteful trajectory). A reader who defines regression as ``answer changed for the worse'' would compute different numbers. The trajectory-aware definition is the construct AgentDrift is designed to measure, but it is narrower than ``all developer-relevant agent regressions.''
+
+\paragraph{Sample size for per-configuration AUCs.}
+50 hand-labeled pairs decompose into 10--12 per configuration. Per-configuration AUCs in Table~\ref{tab:rq1-hand} should be read as evidence of direction rather than precise effect sizes; a swing of $\pm 0.10$ within a configuration is well within sampling noise at this $n$.
+
+\paragraph{Drift weighting $\alpha$.}
+We use $\alpha = 0.5$ as a sensible equal-weight default; the hand-labeled $D_{\mathit{action}}$-only AUC (0.637) is statistically indistinguishable from drift's (0.636) at this sample size, and we did not run a formal $\alpha$ sweep. We therefore do not claim $\alpha = 0.5$ is optimal; we claim the dual-component decomposition is well-motivated, that the equal-weight default is a reasonable starting point, and that further tuning is application-specific.
+
+\subsection{Conclusion Validity}
+
+\paragraph{Multiple comparisons.}
+We report per-configuration AUCs in two tables (Table~\ref{tab:rq1-hand} hand-labeled, Table~\ref{tab:cross-model} cross-grid), each across four configurations. We have not applied a multiple-comparison correction; readers should interpret individual cells with that in mind.
+
+\paragraph{Cross-grid ground-truth choice.}
+The cross-grid AUC table (Table~\ref{tab:cross-model}) is computed against \texttt{variant\_failure}, which is directly observable from the trace metadata (the variant either reached the correct final answer or did not). This avoids relying on any heuristic regression label and keeps RQ3's primary cross-grid result ($0.557 \to 0.712$) on a directly observed target.

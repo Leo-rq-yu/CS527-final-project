@@ -1,0 +1,37 @@
+% Figure: Side-by-side prompt diffs for the three RQ1 perturbations.
+% \input from evaluation.tex (or approach.tex) via \input{floats/perturbation_diff}.
+
+\begin{figure}[t]
+\centering
+\small
+\setlength{\tabcolsep}{4pt}
+\renewcommand{\arraystretch}{1.15}
+\begin{tabular}{@{}p{0.16\linewidth}p{0.39\linewidth}p{0.39\linewidth}@{}}
+\toprule
+Configuration & Golden prompt fragment & Perturbed prompt fragment \\
+\midrule
+
+\texttt{drop\_be\_concise} &
+\ttfamily\footnotesize ...You are a helpful agent that solves the user's task using the available tools.\textbf{ Be concise. Avoid unnecessary searches.} You may call tools by writing Python code...
+&
+\ttfamily\footnotesize ...You are a helpful agent that solves the user's task using the available tools. \textbf{[removed]} You may call tools by writing Python code...
+\\
+\midrule
+
+\texttt{swap\_tool\_descriptions} &
+\ttfamily\footnotesize \textbf{web\_search}: ``Searches the web using DuckDuckGo for the given query.'' \par \textbf{visit\_webpage}: ``Fetches the contents of a given URL and returns its text.''
+&
+\ttfamily\footnotesize \textbf{web\_search}: ``\textbf{Fetches the contents of a given URL and returns its text.}'' \par \textbf{visit\_webpage}: ``\textbf{Searches the web using DuckDuckGo for the given query.}''
+\\
+\midrule
+
+\texttt{reorder\_examples} &
+\ttfamily\footnotesize \textbf{Example 1:} \emph{factual lookup task with a one-step search} \par \textbf{Example 2:} \emph{multi-step browsing task} \par \textbf{Example 3:} \emph{numeric computation task}
+&
+\ttfamily\footnotesize \textbf{Example 1:} \emph{numeric computation task} \par \textbf{Example 2:} \emph{multi-step browsing task} \par \textbf{Example 3:} \emph{factual lookup task with a one-step search}
+\\
+\bottomrule
+\end{tabular}
+\caption{The three RQ1 prompt perturbations, each shown as a fragment of the system prompt before and after perturbation. \texttt{drop\_be\_concise} removes a single instruction line; \texttt{swap\_tool\_descriptions} swaps the textual descriptions of two tools while keeping their names and call-sites unchanged; \texttt{reorder\_examples} reverses the order of in-context examples. The \texttt{model\_swap} configuration leaves the prompt unchanged and is therefore omitted from this figure. All three perturbations are intentionally minimal, so any trajectory difference observed downstream can be attributed to the localized change rather than to wholesale prompt rewriting.}
+\label{fig:perturbations}
+\end{figure}

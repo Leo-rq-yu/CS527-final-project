@@ -1,0 +1,80 @@
+\section{Approach Overview}
+\label{sec:approach}
+
+\textsc{AgentDrift} sits between an LLM gateway and a regression test runner. Given a fixed task and a frozen \emph{golden trace}, it scores how far a new \emph{variant trace} (produced by the same task under a perturbed prompt or upgraded model) has drifted from the golden behavior, and raises an alarm if drift exceeds an adaptive, per-task threshold.
+
+\begin{figure}[t]
+  \centering
+  \includegraphics[width=\linewidth]{figures/agentdrift_framework.png}
+  \caption{Overview of \textsc{AgentDrift}. The system intercepts traces from the LLM gateway, formalizes each \texttt{(thought, action, observation)} step into a structured node, retrieves the matching golden trace from a file-based golden trace store, and emits a dual-component drift score that downstream tooling thresholds for regression alarms.}
+  \label{fig:framework}
+\end{figure}
+
+The pipeline has three phases:
+
+\textbf{Phase 1 — Trace Formalization.} Raw gateway logs are normalized into an ordered list of step records, each carrying the model's chain-of-thought, the dispatched tool call, and the observation returned by the tool. Action types are mapped onto a small canonical vocabulary (Section~\ref{sec:approach-action}) so that ``call \texttt{web\_search}'' and ``call \texttt{visit\_webpage}'' both reduce to comparable tokens; this is what allows the drift score to remain meaningful when prompt perturbations rename or reorder tools.
+
+\textbf{Phase 2 — Drift Scoring.} Each variant trace is paired with the matching golden trace and scored by a dual-component drift function (Section~\ref{sec:approach-drift}, Algorithm~\ref{alg:drift}). The two components, action-sequence distance and thought-embedding distance, target structurally different failure modes; we discuss when each fires alone versus together in Section~\ref{sec:approach-examples}.
+
+\textbf{Phase 3 — Adaptive Thresholding.} Because the unperturbed configuration itself produces non-zero noise (the agent rolls dice on every search query), absolute drift cuts are misleading. We compute a per-task threshold from the variance of \emph{golden-vs-golden} self-pairs and only alarm above it (Section~\ref{sec:approach-threshold}, Algorithm~\ref{alg:thresh}).
+
+\section{Approach Details}
+\label{sec:approach-details}
+
+\subsection{Canonical Action Vocabulary}
+\label{sec:approach-action}
+
+The naive comparison of action sequences fails immediately under prompt perturbations: \texttt{swap\_tool\_descriptions} keeps tool \emph{names} fixed but flips their \emph{semantics}, and \texttt{model\_swap} can route the same intent through differently named tools. We therefore project every concrete tool call onto an eight-token canonical vocabulary
+\[
+\Sigma = \{ \texttt{search},\ \texttt{web},\ \texttt{code},\ \texttt{view},\ \texttt{edit},\ \texttt{bash},\ \texttt{final\_answer},\ \texttt{other} \}
+\]
+covering the main behavioral categories that appear in our subjects: web search, page retrieval, in-Python computation, file inspection, file modification, shell execution, the agent's terminal answer call, and an unknown bucket. The mapping is implemented as a static dictionary and is shared across all configurations and both grids, so that a swapped tool description can never silently make a trace look different ``for free.''
+
+The cross-configuration consistency reported in Section~\ref{sec:eval} depends on this projection: without it, $D_{\mathit{action}}$ would conflate tool-renaming noise with genuine behavioral change, since perturbations such as \texttt{swap\_tool\_descriptions} relabel tools without changing what the agent does.
+
+\subsection{Drift Score}
+\label{sec:approach-drift}
+
+Given a golden trace $T_g$ and a variant trace $T_v$, drift decomposes into two terms:
+\[
+\Delta(T_g, T_v) \;=\; \alpha \cdot D_{\mathit{action}}(T_g, T_v) \;+\; (1-\alpha) \cdot D_{\mathit{thought}}(T_g, T_v).
+\]
+
+\paragraph{Action distance.}
+$D_{\mathit{action}}$ is the Levenshtein distance between the canonicalized action token sequences, normalized by the length of the longer sequence. This bounds $D_{\mathit{action}} \in [0,1]$ and makes it invariant to absolute trajectory length: a one-token edit in a two-step trace is penalized more than a one-token edit in a ten-step trace, which matches the intuition that on short trajectories a single deviation is proportionally more meaningful. Figure~\ref{fig:walkthrough} traces the full computation on a real pair from our hand-labeled set, including the projection from concrete tool calls to canonical tokens and the resulting normalized distance.
+
+\input{floats/action_walkthrough}
+
+\paragraph{Thought distance.}
+The token sequence does not capture why the agent chose a particular action. We complement it with a semantic distance over the agent's chain-of-thought. Each thought block is embedded with OpenAI \texttt{text-embedding-3-small} (the embedder is pinned across both grids and all configurations to remove a confound). Because the two traces may differ in length, a positional cosine comparison would penalize legitimate insertions and deletions. We instead align the thought sequences with a Needleman--Wunsch dynamic program~\cite{needleman1970general} where the cell cost is $1 - \cos(\mathbf{u}_i, \mathbf{v}_j)$ and the gap penalty is $p = 1$, then normalize the alignment score by the longer trace length. This rewards globally similar reasoning even when one trace contains an extra step, while still penalizing large reordering.
+
+\paragraph{Combination.}
+We use $\alpha = 0.5$ as the default weighting, which gives equal weight to the two components. The two components turn out to score similar AUCs on hand labels in aggregate (Section~\ref{sec:eval}, Table~\ref{tab:baselines}), so $\alpha$ is not finely tuned in our results; we keep both because they target structurally different failure modes (a tool-renaming perturbation can move $D_{\mathit{action}}$ while leaving $D_{\mathit{thought}}$ untouched, and a paraphrased-reasoning perturbation does the reverse), and the dual decomposition makes it possible to diagnose which kind of regression triggered an alarm. The framework allows $\alpha$ to be adjusted per deployment if the application weights one failure mode more heavily. Algorithm~\ref{alg:drift} states the full computation.
+
+\input{floats/algorithms}
+
+\subsection{Adaptive Thresholding}
+\label{sec:approach-threshold}
+
+Even the unperturbed (golden) configuration produces non-zero drift between repeats: the underlying agent samples LLM tokens and search-engine results, so two ``identical'' golden runs of the same task still differ in their trajectory. A naive global threshold $\tau$ either misses regressions on noisy tasks (false negatives) or over-fires on tasks whose intrinsic noise band already exceeds $\tau$ (false positives).
+
+We address this with a per-task adaptive threshold (Algorithm~\ref{alg:thresh}). For each task we run the golden configuration $r$ times (we use $r=3$), compute drift over all $\binom{r}{2}$ self-pairs, and set
+\[
+\tau_{\mathrm{adapt}}(\text{task}) \;=\; \max\!\bigl(\tau_{\min},\; \mu_{\mathrm{self}} + k \cdot \sigma_{\mathrm{self}}\bigr).
+\]
+The floor $\tau_{\min}$ guards against the degenerate case where $\sigma_{\mathrm{self}} \approx 0$ (tasks with deterministic single-step solutions, where any drift is meaningful); the multiplier $k$ converts a self-drift band into a one-sided confidence cut. We use $\tau_{\min} = 0.10$ and $k = 1.5$ throughout. This formulation is explicitly inspired by the way classical flaky-test analyses model intrinsic test noise~\cite{luo2014empirical}: the threshold lives where the unperturbed distribution lives, not at an arbitrary global cut.
+
+\subsection{Worked Examples}
+\label{sec:approach-examples}
+
+Before evaluating the framework quantitatively, we ground the design in three concrete pairs from our hand-labeled set. These three are not cherry-picked for favourable scores; they were selected to span the cases drift is intended to handle. Figure~\ref{fig:examples} shows the full data; we summarize the takeaways here.
+
+\input{floats/worked_examples}
+
+\textbf{R-PROMPT (catches an answer-quality regression).} The variant produces \texttt{penguin} rather than the more specific \texttt{Rockhopper penguin}. A naive final-answer match also flags this case, since the answers do not match exactly; we include this example to show that drift covers the same ground rather than missing it. The trajectory difference is moderate but non-trivial ($D_{\mathit{action}}=0.43$), so drift's $\Delta = 0.305$ correctly places the pair above the typical A-pair drift band.
+
+\textbf{R-WASTE (catches a regression that pass/fail evaluators miss entirely).} Both runs return the correct answer (\texttt{Annie Levin}). A final-answer-only oracle therefore reports a passing test on this pair. The variant trace, however, executes four redundant \texttt{web\_search} calls (including a wrong-guess query for ``Exasperate'') before reaching the same Merriam--Webster page that the golden trace visited directly. The trajectory-level difference satisfies the developer-facing definition of a regression (longer execution, higher API cost, more brittle plan) even though answer correctness is preserved. This is the failure mode the framework is designed to surface, and it is where trajectory-aware testing produces signal that exact-match, ROUGE, and BLEU evaluators cannot.
+
+\textbf{A-COSMETIC (does not over-fire on a null perturbation).} The \texttt{drop\_be\_concise} perturbation produces no behavioral change beyond letter casing on this task; both runs solve it in one \texttt{final\_answer} step. Drift correctly stays near zero ($\Delta = 0.025$), validating that the score does not over-react to perturbations whose effect is purely cosmetic.
+
+Together these three pairs illustrate the design constraint the framework operates under: drift must be sensitive to behavioral divergence whether or not the final answer matches, while remaining quiet on null perturbations.

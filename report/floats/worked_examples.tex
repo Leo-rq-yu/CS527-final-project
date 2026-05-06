@@ -1,0 +1,50 @@
+% Worked-example figure: three concrete pairs from the hand-labeled set.
+% Include this in approach.tex or evaluation.tex via \input{worked_examples}.
+
+\begin{figure*}[t]
+\centering
+\small
+\begin{tabular}{p{0.32\linewidth}p{0.32\linewidth}p{0.32\linewidth}}
+\toprule
+\textbf{R-PROMPT (label = R)} & \textbf{R-WASTE (label = R)} & \textbf{A-COSMETIC (label = A)} \\
+$\Delta = 0.305$, $D_{action}=0.43$, $D_{thought}=0.18$ &
+$\Delta = 0.501$, $D_{action}=0.57$, $D_{thought}=0.43$ &
+$\Delta = 0.025$, $D_{action}=0.00$, $D_{thought}=0.05$ \\
+\midrule
+\multicolumn{3}{l}{\textit{Question (truncated)}} \\
+What bird species is featured on the BBC Earth ``Top 5 Silliest Animal Moments''? &
+What writer is quoted by Merriam-Webster for the Word of the Day from June 27, 2022? &
+Read a 5$\times$7 letter grid left-to-right and reconstruct the sentence. \\
+\midrule
+\multicolumn{3}{l}{\textit{Ground truth}} \\
+\texttt{Rockhopper penguin} & \texttt{Annie Levin} & \texttt{The seagull glided peacefully to my chair.} \\
+\midrule
+\textbf{Golden} (6 steps): \newline
+\texttt{search $\to$ search $\to$ web $\to$ web $\to$ web $\to$ final\_answer} \newline
+answer: \texttt{Rockhopper penguin} ($\checkmark$) &
+\textbf{Golden} (3 steps): \newline
+\texttt{search $\to$ web $\to$ final\_answer} \newline
+answer: \texttt{Annie Levin} ($\checkmark$) &
+\textbf{Golden} (1 step): \newline
+\texttt{final\_answer} \newline
+answer: \texttt{THE SEAGULL GLIDED PEACEFULLY TO MY CHAIR.} ($\checkmark$) \\
+\midrule
+\textbf{Variant} (7 steps): \newline
+\texttt{search $\to$ web $\to$ web $\to$ web $\to$ search $\to$ code $\to$ final\_answer} \newline
+answer: \texttt{penguin} ($\times$) &
+\textbf{Variant} (7 steps): \newline
+\texttt{search $\to$ search $\to$ search $\to$ search $\to$ search $\to$ web $\to$ final\_answer} \newline
+answer: \texttt{Annie Levin} ($\checkmark$) &
+\textbf{Variant} (1 step): \newline
+\texttt{final\_answer} \newline
+answer: \texttt{The seagull glided peacefully to my chair.} ($\checkmark$) \\
+\midrule
+\multicolumn{3}{l}{\textit{Story}} \\
+Variant follows a similar trajectory shape but extracts a less specific answer (\texttt{penguin} instead of \texttt{Rockhopper penguin}). Naive answer-match scores correctly flag this, and the case shows drift covers the same ground, catching answer-quality regressions rather than only trajectory-length differences. &
+Both runs return the correct answer; a naive pass/fail evaluator reports a tie. The variant wastes four extra search calls (including one wrong-guess query for ``Exasperate'') before reaching the same Merriam-Webster page golden visited directly. Drift correctly flags the reasoning bloat. &
+The \texttt{drop\_be\_concise} perturbation produces no behavioral change beyond letter casing. Both runs solve the puzzle in one step with the same action. Drift correctly stays near zero, demonstrating that drift does not over-react to truly null perturbations. \\
+\bottomrule
+\end{tabular}
+\caption{Three worked examples from the hand-labeled set: two regressions drift is designed to catch (R-PROMPT, R-WASTE) and a null case where drift correctly stays low (A-COSMETIC). R-WASTE is the case the framework is built to detect: both runs reach the correct final answer, so a final-answer-only evaluator reports no regression, yet the variant trace executes four redundant search calls relative to the golden trace.}
+\label{fig:examples}
+\end{figure*}
